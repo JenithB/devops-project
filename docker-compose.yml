@@ -1,0 +1,81 @@
+networks:
+  nexus-net:
+    driver: bridge
+
+volumes:
+  grafana-data:
+  prometheus-data:
+
+services:
+
+  user-service:
+    build: ./services/user-service
+    container_name: user-service
+    networks: [nexus-net]
+    restart: always
+
+  product-service:
+    build: ./services/product-service
+    container_name: product-service
+    networks: [nexus-net]
+    restart: always
+
+  order-service:
+    build: ./services/order-service
+    container_name: order-service
+    networks: [nexus-net]
+    depends_on: [product-service, payment-service]
+    restart: always
+
+  payment-service:
+    build: ./services/payment-service
+    container_name: payment-service
+    networks: [nexus-net]
+    restart: always
+
+  api-gateway:
+    build: ./services/api-gateway
+    container_name: api-gateway
+    ports:
+      - "9000:8000"
+    networks: [nexus-net]
+    depends_on: [user-service, product-service, order-service, payment-service]
+    restart: always
+
+  frontend:
+    image: nginx:alpine
+    container_name: nexus-frontend
+    ports:
+      - "3000:80"
+    volumes:
+      - ./frontend:/usr/share/nginx/html:ro
+      - ./docker/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks: [nexus-net]
+    depends_on: [api-gateway]
+    restart: always
+
+  prometheus:
+    image: prom/prometheus:v2.51.0
+    container_name: prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks: [nexus-net]
+    restart: always
+
+  grafana:
+    image: grafana/grafana:10.4.0
+    container_name: grafana
+    ports:
+      - "3001:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=nexus123
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+    networks: [nexus-net]
+    depends_on: [prometheus]
+    restart: always
